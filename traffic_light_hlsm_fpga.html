@@ -1,0 +1,210 @@
+
+<style>
+*{box-sizing:border-box}
+.panel{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:10px 14px;margin-bottom:10px}
+.lbl{font-size:11px;color:var(--color-text-tertiary);margin-bottom:5px;font-weight:500}
+.sp{flex-shrink:0;padding:4px 8px;border-radius:6px;font-size:10px;font-weight:500;background:var(--color-background-primary);color:var(--color-text-secondary);border:0.5px solid var(--color-border-tertiary);white-space:nowrap}
+.sp.active{background:rgba(55,138,221,0.12);color:#185FA5;border-color:#378ADD}
+.sa{flex-shrink:0;font-size:10px;color:var(--color-text-tertiary);padding:0 1px}
+.led{width:15px;height:15px;border-radius:50%;border:1px solid rgba(0,0,0,0.2);display:inline-block;vertical-align:middle;transition:background .2s}
+.seg{font-family:var(--font-mono);font-size:30px;font-weight:500;color:#EF9F27;background:#111;padding:4px 12px;border-radius:4px;min-width:60px;text-align:center;letter-spacing:4px}
+#log{font-size:12px;font-family:var(--font-mono);color:var(--color-text-secondary);background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:8px 12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+</style>
+
+<h2 class="sr-only">Traffic light controller HLSM simulator for FPGA development board with pedestrian crossing and emergency override</h2>
+
+<svg width="100%" viewBox="0 0 680 162" style="display:block;margin-bottom:10px" role="img">
+  <title>Intersection view — Road A horizontal, Road B vertical</title>
+  <rect x="0" y="66" width="680" height="30" fill="#555"/>
+  <rect x="302" y="0" width="58" height="162" fill="#555"/>
+  <rect x="302" y="66" width="58" height="30" fill="#666"/>
+  <line x1="0" y1="81" x2="300" y2="81" stroke="#aaa" stroke-width="1.5" stroke-dasharray="12 8"/>
+  <line x1="360" y1="81" x2="680" y2="81" stroke="#aaa" stroke-width="1.5" stroke-dasharray="12 8"/>
+  <line x1="331" y1="0" x2="331" y2="64" stroke="#aaa" stroke-width="1.5" stroke-dasharray="10 7"/>
+  <line x1="331" y1="98" x2="331" y2="162" stroke="#aaa" stroke-width="1.5" stroke-dasharray="10 7"/>
+  <text x="145" y="59" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="#aaa">Road A</text>
+  <text x="331" y="14" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="#aaa">Road B</text>
+  <rect x="216" y="34" width="24" height="64" rx="4" fill="#111" stroke="#555" stroke-width="0.5"/>
+  <circle id="tlaR" cx="228" cy="47" r="8" fill="#330000"/>
+  <circle id="tlaY" cx="228" cy="66" r="8" fill="#332200"/>
+  <circle id="tlaG" cx="228" cy="85" r="8" fill="#003300"/>
+  <text x="228" y="110" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="#888">TL-A</text>
+  <rect x="378" y="8" width="24" height="64" rx="4" fill="#111" stroke="#555" stroke-width="0.5"/>
+  <circle id="tlbR" cx="390" cy="21" r="8" fill="#330000"/>
+  <circle id="tlbY" cx="390" cy="40" r="8" fill="#332200"/>
+  <circle id="tlbG" cx="390" cy="59" r="8" fill="#003300"/>
+  <text x="390" y="83" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="#888">TL-B</text>
+  <rect x="416" y="61" width="48" height="40" rx="4" fill="#111" stroke="#555" stroke-width="0.5"/>
+  <circle id="pedR" cx="430" cy="81" r="9" fill="#E24B4A"/>
+  <circle id="pedG" cx="452" cy="81" r="9" fill="#003300"/>
+  <text x="440" y="113" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="#888">Ped</text>
+  <g id="pedReqMark" opacity="0">
+    <circle cx="480" cy="81" r="7" fill="#EF9F27"/>
+    <text x="480" y="85" text-anchor="middle" font-size="8" font-family="var(--font-sans)" fill="#633806" font-weight="500">REQ</text>
+  </g>
+  <g id="emgBox" opacity="0">
+    <rect x="510" y="58" width="82" height="46" rx="6" fill="#E24B4A" fill-opacity="0.12" stroke="#E24B4A" stroke-width="0.5"/>
+    <text x="551" y="78" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="#A32D2D" font-weight="500">EMERGENCY</text>
+    <text x="551" y="95" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="#A32D2D">all signals red</text>
+  </g>
+</svg>
+
+<div class="panel">
+  <div style="display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center">
+    <div>
+      <div class="lbl">LEDR[5:3] — Road B (G·Y·R) &nbsp;|&nbsp; LEDR[2:0] — Road A (G·Y·R)</div>
+      <div style="display:flex;gap:5px;align-items:center;margin-bottom:10px">
+        <span class="led" id="r5" style="background:#1c1c1c" title="LEDR5 B-Green"></span>
+        <span class="led" id="r4" style="background:#1c1c1c" title="LEDR4 B-Yellow"></span>
+        <span class="led" id="r3" style="background:#1c1c1c" title="LEDR3 B-Red"></span>
+        <span style="width:10px;display:inline-block"></span>
+        <span class="led" id="r2" style="background:#1c1c1c" title="LEDR2 A-Green"></span>
+        <span class="led" id="r1" style="background:#1c1c1c" title="LEDR1 A-Yellow"></span>
+        <span class="led" id="r0" style="background:#1c1c1c" title="LEDR0 A-Red"></span>
+      </div>
+      <div class="lbl">LEDG[1] — ped walk &nbsp;|&nbsp; LEDG[0] — ped request pending</div>
+      <div style="display:flex;gap:5px;align-items:center">
+        <span class="led" id="g1" style="background:#1c1c1c" title="LEDG1 Walk"></span>
+        <span class="led" id="g0" style="background:#1c1c1c" title="LEDG0 Request"></span>
+      </div>
+    </div>
+    <div style="text-align:center">
+      <div class="lbl">HEX1:HEX0</div>
+      <div class="seg" id="seg7">08</div>
+      <div id="slbl" style="font-size:11px;color:var(--color-text-secondary);margin-top:5px;font-weight:500">A green / B red</div>
+    </div>
+  </div>
+</div>
+
+<div style="display:flex;align-items:center;gap:3px;flex-wrap:nowrap;overflow-x:auto;padding:2px 0;margin-bottom:8px">
+  <div class="sp" data-s="A_GREEN">A green</div><div class="sa">→</div>
+  <div class="sp" data-s="A_YELLOW">A yellow</div><div class="sa">→</div>
+  <div class="sp" data-s="ALL_RED_1">All red</div><div class="sa">→</div>
+  <div class="sp" data-s="B_GREEN">B green</div><div class="sa">→</div>
+  <div class="sp" data-s="B_YELLOW">B yellow</div><div class="sa">→</div>
+  <div class="sp" data-s="ALL_RED_2">All red</div><div class="sa">→</div>
+  <div class="sp" data-s="PED_GREEN">Ped walk</div><div class="sa">→</div>
+  <div class="sp" data-s="PED_FLASH">Ped flash</div>
+</div>
+
+<div id="log">> System ready — press Run to start, KEY0 for pedestrian crossing, hold KEY1 for emergency.</div>
+
+<div class="row" style="margin-top:10px">
+  <span style="font-size:12px;color:var(--color-text-secondary)">Board buttons:</span>
+  <button onclick="reqPed()">KEY0 — Pedestrian ↗</button>
+  <button onmousedown="startEmg()" onmouseup="endEmg()" ontouchstart="startEmg()" ontouchend="endEmg()">KEY1 — Emergency (hold)</button>
+</div>
+<div class="row">
+  <button onclick="doStep()">Step →</button>
+  <button onclick="toggleRun()"><span id="rl">Run ▶</span></button>
+  <button onclick="reset()">Reset</button>
+</div>
+
+<script>
+const OFF='#1c1c1c';
+const C={R:'#E24B4A',Y:'#EF9F27',G:'#1D9E75'};
+const TL={R:'#E24B4A',Y:'#EF9F27',G:'#1D9E75'};
+const TLO={R:'#330000',Y:'#332200',G:'#003300'};
+
+const ST={
+  A_GREEN:  {dur:8, aL:'G',bL:'R',pedW:false,label:'A green / B red'},
+  A_YELLOW: {dur:3, aL:'Y',bL:'R',pedW:false,label:'A yellow / B red'},
+  ALL_RED_1:{dur:2, aL:'R',bL:'R',pedW:false,label:'All red (transition)'},
+  B_GREEN:  {dur:8, aL:'R',bL:'G',pedW:false,label:'B green / A red'},
+  B_YELLOW: {dur:3, aL:'R',bL:'Y',pedW:false,label:'B yellow / A red'},
+  ALL_RED_2:{dur:2, aL:'R',bL:'R',pedW:false,label:'All red — check ped req'},
+  PED_GREEN:{dur:6, aL:'R',bL:'R',pedW:true, label:'Pedestrian walk'},
+  PED_FLASH:{dur:4, aL:'R',bL:'R',pedW:true, label:'Pedestrian flashing'},
+};
+
+let state='A_GREEN',cnt=8,pedReq=false,emg=false,flashOn=true,running=false,iv=null;
+
+function log(m){document.getElementById('log').textContent='> '+m;}
+
+function setCircle(id,col){document.getElementById(id).setAttribute('fill',col);}
+
+function setTL(pre,which){
+  ['R','Y','G'].forEach(c=>setCircle(pre+c, which===c?TL[c]:TLO[c]));
+}
+
+function render(){
+  const s=ST[state];
+  if(emg){
+    setTL('tla','R');setTL('tlb','R');
+    setCircle('pedR','#E24B4A');setCircle('pedG','#003300');
+    ['r0','r3'].forEach(i=>document.getElementById(i).style.background=C.R);
+    ['r1','r2','r4','r5'].forEach(i=>document.getElementById(i).style.background=OFF);
+    document.getElementById('g1').style.background=OFF;
+    document.getElementById('emgBox').style.opacity='1';
+    return;
+  }
+  document.getElementById('emgBox').style.opacity='0';
+  setTL('tla',s.aL);setTL('tlb',s.bL);
+
+  let pedWalkNow=s.pedW;
+  if(state==='PED_FLASH') pedWalkNow=flashOn;
+  setCircle('pedG',pedWalkNow?'#1D9E75':'#003300');
+  setCircle('pedR',s.pedW?'#330000':'#E24B4A');
+
+  document.getElementById('r0').style.background=s.aL==='R'?C.R:OFF;
+  document.getElementById('r1').style.background=s.aL==='Y'?C.Y:OFF;
+  document.getElementById('r2').style.background=s.aL==='G'?C.G:OFF;
+  document.getElementById('r3').style.background=s.bL==='R'?C.R:OFF;
+  document.getElementById('r4').style.background=s.bL==='Y'?C.Y:OFF;
+  document.getElementById('r5').style.background=s.bL==='G'?C.G:OFF;
+  document.getElementById('g1').style.background=pedWalkNow?C.G:OFF;
+  document.getElementById('g0').style.background=pedReq?C.Y:OFF;
+  document.getElementById('pedReqMark').style.opacity=pedReq?'1':'0';
+
+  document.getElementById('seg7').textContent=String(cnt).padStart(2,'0');
+  document.getElementById('slbl').textContent=s.label;
+  document.querySelectorAll('.sp').forEach(e=>e.classList.toggle('active',e.dataset.s===state));
+}
+
+function advance(){
+  const nxt={A_GREEN:'A_YELLOW',A_YELLOW:'ALL_RED_1',ALL_RED_1:'B_GREEN',
+             B_GREEN:'B_YELLOW',B_YELLOW:'ALL_RED_2',PED_GREEN:'PED_FLASH'};
+  if(nxt[state]){setState(nxt[state]);return;}
+  if(state==='ALL_RED_2'){setState(pedReq?'PED_GREEN':'A_GREEN');return;}
+  if(state==='PED_FLASH'){pedReq=false;setState('A_GREEN');}
+}
+
+function setState(s){
+  state=s;cnt=ST[s].dur;flashOn=true;
+  render();
+  log('State → '+ST[s].label+' | Timer: '+cnt+' steps');
+}
+
+function doStep(){
+  if(emg){log('EMERGENCY active — all red. Release KEY1 to resume.');return;}
+  if(state==='PED_FLASH'){flashOn=!flashOn;}
+  cnt--;
+  if(cnt<=0){advance();}
+  else{render();log('State: '+ST[state].label+' | Timer: '+cnt);}
+}
+
+function reqPed(){
+  pedReq=true;render();
+  log('Pedestrian request noted — will serve after next ALL_RED_2 phase.');
+}
+
+function startEmg(){emg=true;render();log('EMERGENCY override — hold KEY1 to keep all signals red.');}
+function endEmg(){emg=false;render();log('Emergency cleared. Resuming: '+ST[state].label);}
+
+function toggleRun(){
+  running=!running;
+  document.getElementById('rl').textContent=running?'Pause ⏸':'Run ▶';
+  if(running){iv=setInterval(doStep,500);}else clearInterval(iv);
+}
+
+function reset(){
+  running=false;clearInterval(iv);
+  document.getElementById('rl').textContent='Run ▶';
+  emg=false;pedReq=false;flashOn=true;state='A_GREEN';cnt=8;
+  render();
+  log('System reset. Press Run to start.');
+}
+
+render();
+</script>
